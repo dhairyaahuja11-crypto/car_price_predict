@@ -1,0 +1,52 @@
+{
+  "apiVersion": 1,
+  "providers": [
+    {
+      "name": "Used Car Pricer",
+      "orgId": 1,
+      "folder": "MLOps",
+      "type": "file",
+      "options": { "path": "/etc/grafana/provisioning/dashboards" }
+    }
+  ],
+  "dashboards": [
+    {
+      "title": "Used Car Pricer — Model Monitoring",
+      "uid": "car-pricer-monitor",
+      "panels": [
+        {
+          "title": "Prediction Request Rate",
+          "type": "stat",
+          "targets": [{ "expr": "rate(predict_requests_total[5m])" }]
+        },
+        {
+          "title": "P95 Latency",
+          "type": "gauge",
+          "targets": [{ "expr": "histogram_quantile(0.95, rate(predict_latency_seconds_bucket[5m]))" }]
+        },
+        {
+          "title": "Error Rate",
+          "type": "timeseries",
+          "targets": [{ "expr": "rate(predict_requests_total{status='error'}[5m])" }]
+        },
+        {
+          "title": "Predicted Price Distribution",
+          "type": "histogram",
+          "targets": [{ "expr": "predict_requests_total" }]
+        },
+        {
+          "title": "Data Drift — Share of Drifted Features",
+          "type": "gauge",
+          "targets": [{ "expr": "car_price_drift_share" }],
+          "thresholds": {
+            "steps": [
+              { "color": "green", "value": 0 },
+              { "color": "yellow", "value": 0.1 },
+              { "color": "red", "value": 0.2 }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

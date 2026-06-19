@@ -1,0 +1,77 @@
+name: Train Pipeline
+
+on:
+  push:
+    paths:
+      - "src/**"
+      - "params.yaml"
+      - "dvc.yaml"
+  workflow_dispatch:
+    inputs:
+      n_trials:
+        description: "Optuna HPO trials"
+        default: "50"
+      rmse_threshold:
+        description: "Max acceptable RMSE (INR)"
+        default: "30000"
+
+env:
+  MLFLOW_TRACKING_URI: ${{ secrets.MLFLOW_TRACKING_URI }}
+  AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+  KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+  KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # DVC needs full history
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Configure DVC remote
+        run: |
+          dvc remote modify myremote access_key_id $AWS_ACCESS_KEY_ID
+          dvc remote modify myremote secret_access_key $AWS_SECRET_ACCESS_KEY
+
+      - name: Override params from workflow_dispatch
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          python -c "
+          import yaml, sys
+          with open('params.yaml') as f: p = yaml.safe_load(f)
+          p['train']['n_trials'] = int('${{ github.event.inputs.n_trials }}')
+          p['evaluate']['rmse_threshold'] = int('${{ github.event.inputs.rmse_threshold }}')
+          with open('params.yaml','w') as f: yaml.dump(p, f)
+          "
+
+      - name: DVC pull cached stages
+        run: dvc pull --run-cache || true
+
+      - name: Run DVC pipeline
+        run: dvc repro
+
+      - name: Push DVC artifacts
+        run: dvc push
+
+      - name: Report metrics
+        run: dvc metrics show
+
+      - name: Upload model artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-artifacts
+          path: |
+            models/run_meta.json
+            models/feature_importance.csv
+            models/plots/

@@ -1,0 +1,56 @@
+stages:
+  ingest:
+    cmd: python src/ingest.py
+    deps:
+      - src/ingest.py
+      - params.yaml
+    params:
+      - ingest
+    outs:
+      - data/raw/car_data.csv
+    metrics:
+      - data/validation/ge_summary.json:
+          cache: false
+
+  featurize:
+    cmd: python src/featurize.py
+    deps:
+      - src/featurize.py
+      - data/raw/car_data.csv
+      - params.yaml
+    params:
+      - featurize
+      - ingest.test_size
+      - ingest.random_state
+    outs:
+      - data/processed/train.parquet
+      - data/processed/test.parquet
+      - data/processed/reference.parquet
+      - models/encoders.pkl
+      - models/feature_cols.json
+
+  train:
+    cmd: python src/train.py
+    deps:
+      - src/train.py
+      - data/processed/train.parquet
+      - data/processed/test.parquet
+      - params.yaml
+    params:
+      - train
+    outs:
+      - models/run_meta.json
+      - models/feature_importance.csv
+
+  evaluate:
+    cmd: python src/evaluate.py
+    deps:
+      - src/evaluate.py
+      - models/run_meta.json
+      - data/processed/test.parquet
+      - params.yaml
+    params:
+      - evaluate
+    outs:
+      - models/plots:
+          cache: false
